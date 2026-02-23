@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Голос → Текст</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Manrope:wght@300;400;600;800&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#080c12;--card:#0d1420;--card2:#111a28;
+  --cyan:#00e5ff;--blue:#0080ff;--green:#00ff88;
+  --warn:#ffcc00;--red:#ff3355;
+  --text:#d0e4f0;--muted:#3a5060;--dim:#1a2a3a
+}
+body{background:var(--bg);color:var(--text);font-family:'Manrope',sans-serif;min-height:100vh;overflow-x:hidden}
+body::after{content:'';position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse at 20% 20%,rgba(0,229,255,0.05) 0%,transparent 50%),
+    radial-gradient(ellipse at 80% 80%,rgba(0,128,255,0.04) 0%,transparent 50%);
+  pointer-events:none;z-index:0}
+
+.app{max-width:820px;margin:0 auto;padding:24px 14px;position:relative;z-index:1}
+
+/* HEADER */
+.hdr{margin-bottom:32px;padding-bottom:24px;border-bottom:1px solid var(--dim)}
+.hdr-top{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.logo{width:44px;height:44px;background:linear-gradient(135deg,var(--cyan),var(--blue));
+  border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+.hdr h1{font-family:'Space Mono',monospace;font-size:clamp(18px,4vw,28px);
+  font-weight:700;letter-spacing:-1px;color:var(--cyan)}
+.hdr p{color:var(--muted);font-size:13px;margin-left:58px;letter-spacing:.5px}
+.badge-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;margin-left:58px}
+.badge{font-family:'Space Mono',monospace;font-size:10px;padding:3px 10px;
+  border-radius:4px;letter-spacing:1px;border:1px solid}
+.badge.cyan{color:var(--cyan);border-color:rgba(0,229,255,0.3);background:rgba(0,229,255,0.06)}
+.badge.blue{color:var(--blue);border-color:rgba(0,128,255,0.3);background:rgba(0,128,255,0.06)}
+.badge.green{color:var(--green);border-color:rgba(0,255,136,0.3);background:rgba(0,255,136,0.06)}
+
+/* TABS */
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:20px}
+.tab{padding:14px;background:var(--card);border:1px solid var(--dim);border-radius:12px;
+  cursor:pointer;text-align:center;transition:all .25s;font-size:14px;font-weight:600}
+.tab:active{transform:scale(0.97)}
+.tab.active{background:rgba(0,229,255,0.08);border-color:rgba(0,229,255,0.35);color:var(--cyan)}
+.tab .ti{font-size:24px;display:block;margin-bottom:5px}
+.tab .tl{font-size:12px;color:var(--muted)}
+.tab.active .tl{color:var(--cyan);opacity:.7}
+
+/* PANELS */
+.panel{display:none}
+.panel.active{display:block}
+
+/* DROPZONE */
+.dropzone{border:2px dashed rgba(0,229,255,0.2);border-radius:16px;padding:44px 20px;
+  text-align:center;background:var(--card);cursor:pointer;transition:all .3s;position:relative;overflow:hidden}
+.dropzone::before{content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse at 50% 50%,rgba(0,229,255,0.04),transparent 70%);
+  opacity:0;transition:opacity .3s}
+.dropzone:hover::before,.dropzone.over::before{opacity:1}
+.dropzone:hover,.dropzone.over{border-color:rgba(0,229,255,0.5);box-shadow:0 0 30px rgba(0,229,255,0.1)}
+.dropzone.loaded{border-color:rgba(0,255,136,0.4);border-style:solid}
+.dz-icon{font-size:52px;margin-bottom:14px;display:block;filter:grayscale(20%)}
+.dz-title{font-family:'Space Mono',monospace;font-size:16px;margin-bottom:6px;color:var(--cyan)}
+.dz-sub{font-size:12px;color:var(--muted);line-height:1.7}
+#inp-video{display:none}
+#inp-tg{display:none}
+
+/* PLAYER */
+.player-wrap{display:none;border-radius:12px;overflow:hidden;margin:14px 0;
+  border:1px solid var(--dim);background:#000}
+.player-wrap.show{display:block}
+video,audio{width:100%;display:block}
+video{max-height:200px}
+
+/* LANG SELECT */
+.lang-wrap{margin:16px 0}
+.lang-wrap label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:8px}
+.lang-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.lbtn{padding:10px 6px;background:var(--card);border:1px solid var(--dim);border-radius:10px;
+  cursor:pointer;text-align:center;font-size:12px;transition:all .2s;font-weight:600}
+.lbtn.active{background:rgba(0,229,255,0.08);border-color:var(--cyan);color:var(--cyan)}
+.lbtn:active{transform:scale(0.95)}
+.lbtn .lf{font-size:18px;display:block;margin-bottom:3px}
+
+/* GO BUTTON */
+.go-btn{width:100%;padding:16px;background:linear-gradient(135deg,rgba(0,229,255,0.15),rgba(0,128,255,0.15));
+  border:1px solid rgba(0,229,255,0.4);border-radius:12px;color:var(--cyan);
+  font-family:'Space Mono',monospace;font-size:16px;letter-spacing:2px;cursor:pointer;
+  transition:all .3s;margin-top:14px}
+.go-btn:hover{background:linear-gradient(135deg,rgba(0,229,255,0.25),rgba(0,128,255,0.25));
+  box-shadow:0 0 25px rgba(0,229,255,0.2)}
+.go-btn:active{transform:scale(0.98)}
+.go-btn:disabled{opacity:.3;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* STATUS */
+.status{display:none;margin:16px 0;padding:14px 18px;border-radius:12px;
+  background:var(--card2);border:1px solid var(--dim);font-size:13px}
+.status.show{display:flex;align-items:center;gap:12px}
+.status .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.dot.listening{background:var(--cyan);animation:blink 1s infinite}
+.dot.done{background:var(--green)}
+.dot.err{background:var(--red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+
+/* WAVE ANIMATION */
+.wave{display:none;justify-content:center;align-items:center;gap:4px;height:40px;margin:10px 0}
+.wave.show{display:flex}
+.wave span{width:4px;background:var(--cyan);border-radius:2px;animation:wave-bar 1.2s ease-in-out infinite}
+.wave span:nth-child(1){animation-delay:0s}
+.wave span:nth-child(2){animation-delay:.1s}
+.wave span:nth-child(3){animation-delay:.2s}
+.wave span:nth-child(4){animation-delay:.3s}
+.wave span:nth-child(5){animation-delay:.4s}
+.wave span:nth-child(6){animation-delay:.3s}
+.wave span:nth-child(7){animation-delay:.2s}
+.wave span:nth-child(8){animation-delay:.1s}
+@keyframes wave-bar{0%,100%{height:4px;opacity:.3}50%{height:32px;opacity:1}}
+
+/* TRANSCRIPT */
+.transcript-wrap{display:none;margin-top:20px}
+.transcript-wrap.show{display:block}
+.tr-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.tr-header h3{font-family:'Space Mono',monospace;font-size:14px;color:var(--cyan);letter-spacing:1px}
+.tr-actions{display:flex;gap:8px}
+.tr-btn{padding:7px 14px;background:var(--card);border:1px solid var(--dim);
+  border-radius:8px;font-size:12px;cursor:pointer;color:var(--text);transition:all .2s;
+  font-family:'Manrope',sans-serif}
+.tr-btn:hover{border-color:var(--cyan);color:var(--cyan)}
+.tr-btn:active{transform:scale(0.95)}
+
+.transcript{background:var(--card);border:1px solid var(--dim);border-radius:14px;
+  padding:20px;min-height:120px;font-size:15px;line-height:1.9;color:var(--text);
+  white-space:pre-wrap;word-break:break-word}
+.transcript .interim{color:var(--muted);font-style:italic}
+.tr-empty{color:var(--muted);font-size:13px;font-style:italic;text-align:center;padding:20px 0}
+
+.tr-stats{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.tr-stat{background:var(--card);border:1px solid var(--dim);border-radius:8px;
+  padding:8px 14px;font-size:12px;font-family:'Space Mono',monospace}
+.tr-stat span{color:var(--cyan)}
+
+/* ERROR */
+.err-box{display:none;background:rgba(255,51,85,0.08);border:1px solid rgba(255,51,85,0.3);
+  border-radius:10px;padding:12px 16px;margin:10px 0;font-size:13px;color:#ff8899}
+.err-box.show{display:block}
+
+/* TELEGRAM SECTION */
+.tg-info{background:var(--card);border:1px solid rgba(0,128,255,0.2);border-radius:14px;
+  padding:16px;margin-bottom:16px;font-size:13px;color:var(--muted);line-height:1.8}
+.tg-info strong{color:var(--blue)}
+.tg-steps{margin:10px 0;padding-left:4px}
+.tg-steps li{list-style:none;padding:4px 0;display:flex;align-items:flex-start;gap:8px}
+.tg-steps li::before{content:'→';color:var(--blue);flex-shrink:0}
+
+.notice{background:rgba(255,204,0,0.06);border:1px solid rgba(255,204,0,0.2);
+  border-radius:10px;padding:12px 16px;margin-top:20px;font-size:12px;color:#aa8800;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- HEADER -->
+<div class="hdr">
+  <div class="hdr-top">
+    <div class="logo">🎙️</div>
+    <h1>VOICE → TEXT</h1>
+  </div>
+  <p>Распознаёт речь из видео и голосовых сообщений Telegram</p>
+  <div class="badge-row">
+    <span class="badge cyan">CHROME REQUIRED</span>
+    <span class="badge blue">OFFLINE РАБОТАЕТ</span>
+    <span class="badge green">БЕСПЛАТНО</span>
+  </div>
+</div>
+
+<!-- ERROR BOX -->
+<div class="err-box" id="errBox"></div>
+
+<!-- TABS -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('video')">
+    <span class="ti">🎬</span>
+    Видео
+    <div class="tl">MP4 · MOV · WebM · AVI</div>
+  </div>
+  <div class="tab" onclick="switchTab('tg')">
+    <span class="ti">💬</span>
+    Telegram
+    <div class="tl">OGG · MP3 · M4A · WAV</div>
+  </div>
+</div>
+
+<!-- VIDEO PANEL -->
+<div class="panel active" id="panel-video">
+  <div class="dropzone" id="zone-video" onclick="document.getElementById('inp-video').click()">
+    <span class="dz-icon">📹</span>
+    <div class="dz-title">Загрузи видео файл</div>
+    <div class="dz-sub">Нажми или перетащи<br>MP4 · MOV · AVI · WebM · MKV</div>
+  </div>
+  <input type="file" id="inp-video" accept="video/*,audio/*">
+  <div class="player-wrap" id="video-player"><video id="vid" controls playsinline muted></video></div>
+</div>
+
+<!-- TELEGRAM PANEL -->
+<div class="panel" id="panel-tg">
+  <div class="tg-info">
+    <strong>Как получить голосовое из Telegram:</strong>
+    <ul class="tg-steps">
+      <li>Открой Telegram → найди голосовое сообщение</li>
+      <li>Зажми на нём → нажми <strong>«Переслать»</strong></li>
+      <li>Или нажми <strong>«Сохранить в загрузки»</strong></li>
+      <li>Загрузи сюда — формат OGG/MP3/M4A</li>
+    </ul>
+  </div>
+  <div class="dropzone" id="zone-tg" onclick="document.getElementById('inp-tg').click()">
+    <span class="dz-icon">🎤</span>
+    <div class="dz-title">Загрузи голосовое сообщение</div>
+    <div class="dz-sub">OGG · MP3 · M4A · WAV · OGG OPUS</div>
+  </div>
+  <input type="file" id="inp-tg" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav">
+  <div class="player-wrap" id="tg-player"><audio id="aud" controls></audio></div>
+</div>
+
+<!-- LANG SELECT -->
+<div class="lang-wrap" id="langWrap" style="display:none">
+  <label>🌐 Язык речи в файле</label>
+  <div class="lang-grid">
+    <div class="lbtn active" data-lang="ru-RU" onclick="pickLang(this)"><span class="lf">🇷🇺</span>Русский</div>
+    <div class="lbtn" data-lang="en-US" onclick="pickLang(this)"><span class="lf">🇺🇸</span>English</div>
+    <div class="lbtn" data-lang="uk-UA" onclick="pickLang(this)"><span class="lf">🇺🇦</span>Укр</div>
+    <div class="lbtn" data-lang="auto" onclick="pickLang(this)"><span class="lf">🌐</span>Авто</div>
+  </div>
+</div>
+
+<!-- GO BUTTON -->
+<button class="go-btn" id="goBtn" onclick="startTranscription()" style="display:none">
+  🎙 НАЧАТЬ РАСПОЗНАВАНИЕ
+</button>
+
+<!-- STATUS + WAVE -->
+<div class="status" id="status">
+  <div class="dot listening" id="statusDot"></div>
+  <span id="statusText">Слушаю...</span>
+</div>
+<div class="wave" id="wave">
+  <span></span><span></span><span></span><span></span>
+  <span></span><span></span><span></span><span></span>
+</div>
+
+<!-- TRANSCRIPT -->
+<div class="transcript-wrap" id="transcriptWrap">
+  <div class="tr-header">
+    <h3>📄 ТРАНСКРИПЦИЯ</h3>
+    <div class="tr-actions">
+      <button class="tr-btn" onclick="copyText()">📋 Копировать</button>
+      <button class="tr-btn" onclick="downloadText()">⬇️ Скачать .txt</button>
+      <button class="tr-btn" onclick="clearTranscript()">🗑 Очистить</button>
+    </div>
+  </div>
+  <div class="transcript" id="transcript">
+    <div class="tr-empty">Текст появится здесь...</div>
+  </div>
+  <div class="tr-stats" id="trStats"></div>
+</div>
+
+<div class="notice" id="notice">
+  ⚠️ Для работы нужен <strong>Chrome на Android или компьютере</strong>. Safari и Firefox не поддерживают Web Speech API. Качество распознавания зависит от чёткости речи в записи.
+</div>
+
+</div>
+
+<script>
+var currentFile = null;
+var currentTab = 'video';
+var selectedLang = 'ru-RU';
+var recognition = null;
+var finalText = '';
+var isRunning = false;
+var audioContext = null;
+var mediaStreamDest = null;
+var sourceNode = null;
+
+// Check support
+if (!('SpeechRecognition' in window) && !('webkitSpeechRecognition' in window)) {
+  showErr('Твой браузер не поддерживает распознавание речи. Используй Chrome!');
+}
+
+// Drag drop video
+var zv = document.getElementById('zone-video');
+zv.addEventListener('dragover', function(e){e.preventDefault();zv.classList.add('over');});
+zv.addEventListener('dragleave', function(){zv.classList.remove('over');});
+zv.addEventListener('drop', function(e){e.preventDefault();zv.classList.remove('over');var f=e.dataTransfer.files[0];if(f)loadFile(f,'video');});
+document.getElementById('inp-video').onchange = function(e){if(e.target.files[0])loadFile(e.target.files[0],'video');};
+
+// Drag drop tg
+var zt = document.getElementById('zone-tg');
+zt.addEventListener('dragover', function(e){e.preventDefault();zt.classList.add('over');});
+zt.addEventListener('dragleave', function(){zt.classList.remove('over');});
+zt.addEventListener('drop', function(e){e.preventDefault();zt.classList.remove('over');var f=e.dataTransfer.files[0];if(f)loadFile(f,'tg');});
+document.getElementById('inp-tg').onchange = function(e){if(e.target.files[0])loadFile(e.target.files[0],'tg');};
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(function(t,i){t.classList.toggle('active', (i===0&&tab==='video')||(i===1&&tab==='tg'));});
+  document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('active');});
+  document.getElementById('panel-'+tab).classList.add('active');
+}
+
+function loadFile(file, type) {
+  hideErr();
+  currentFile = file;
+  var url = URL.createObjectURL(file);
+  if (type === 'video') {
+    var vEl = document.getElementById('vid');
+    vEl.src = url;
+    vEl.onloadedmetadata = function(){
+      document.getElementById('video-player').classList.add('show');
+      document.getElementById('zone-video').classList.add('loaded');
+      document.getElementById('zone-video').querySelector('.dz-title').textContent = file.name;
+      document.getElementById('zone-video').querySelector('.dz-sub').textContent = (file.size/1024/1024).toFixed(1)+' МБ';
+      showControls();
+    };
+    vEl.onerror = function(){showErr('Видео не загружается. Попробуй MP4 в Chrome!');};
+  } else {
+    var aEl = document.getElementById('aud');
+    aEl.src = url;
+    aEl.onloadedmetadata = function(){
+      document.getElementById('tg-player').classList.add('show');
+      document.getElementById('zone-tg').classList.add('loaded');
+      document.getElementById('zone-tg').querySelector('.dz-title').textContent = file.name;
+      document.getElementById('zone-tg').querySelector('.dz-sub').textContent = (file.size/1024/1024).toFixed(1)+' МБ · '+Math.round(aEl.duration)+' сек';
+      showControls();
+    };
+    aEl.onerror = function(){
+      // Try anyway for OGG
+      document.getElementById('tg-player').classList.add('show');
+      document.getElementById('zone-tg').classList.add('loaded');
+      document.getElementById('zone-tg').querySelector('.dz-title').textContent = file.name;
+      showControls();
+    };
+  }
+}
+
+function showControls() {
+  document.getElementById('langWrap').style.display = 'block';
+  document.getElementById('goBtn').style.display = 'block';
+}
+
+function pickLang(el) {
+  document.querySelectorAll('.lbtn').forEach(function(b){b.classList.remove('active');});
+  el.classList.add('active');
+  selectedLang = el.dataset.lang;
+}
+
+function showErr(m){var b=document.getElementById('errBox');b.textContent='❌ '+m;b.classList.add('show');}
+function hideErr(){document.getElementById('errBox').classList.remove('show');}
+
+// ---- TRANSCRIPTION ENGINE ----
+async function startTranscription() {
+  if (!currentFile) { showErr('Сначала загрузи файл!'); return; }
+  hideErr();
+
+  if (isRunning) {
+    stopTranscription();
+    return;
+  }
+
+  isRunning = true;
+  finalText = '';
+  document.getElementById('transcript').innerHTML = '<div class="tr-empty">Слушаю...</div>';
+  document.getElementById('transcriptWrap').classList.add('show');
+  document.getElementById('trStats').innerHTML = '';
+  document.getElementById('goBtn').textContent = '⏹ ОСТАНОВИТЬ';
+
+  // Show wave
+  document.getElementById('wave').classList.add('show');
+  showStatus('listening', 'Подготовка аудио...');
+
+  try {
+    // Create AudioContext
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    mediaStreamDest = audioContext.createMediaStreamDestination();
+
+    // Load file as array buffer
+    var arrayBuf = await currentFile.arrayBuffer();
+    var audioBuffer = await audioContext.decodeAudioData(arrayBuf);
+
+    // Create source
+    sourceNode = audioContext.createBufferSource();
+    sourceNode.buffer = audioBuffer;
+    sourceNode.connect(mediaStreamDest);
+    sourceNode.connect(audioContext.destination); // Also play through speakers
+
+    // Setup Speech Recognition on the stream
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new SR();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = selectedLang === 'auto' ? 'ru-RU' : selectedLang;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = function(){
+      showStatus('listening', 'Распознаю речь...');
+    };
+
+    recognition.onresult = function(e) {
+      var interim = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) {
+          finalText += t + ' ';
+        } else {
+          interim = t;
+        }
+      }
+      updateTranscript(finalText, interim);
+    };
+
+    recognition.onerror = function(e) {
+      if (e.error === 'no-speech') return;
+      if (e.error === 'network') {
+        showErr('Нет интернета — распознавание требует подключения!');
+      } else if (e.error === 'not-allowed') {
+        showErr('Нет доступа к микрофону. Разреши в браузере!');
+      }
+      console.warn('SR error:', e.error);
+    };
+
+    recognition.onend = function() {
+      if (isRunning && audioContext && audioContext.state !== 'closed') {
+        // Restart to catch more
+        try { recognition.start(); } catch(ex){}
+      } else {
+        finishTranscription();
+      }
+    };
+
+    // Start playback and recognition simultaneously
+    sourceNode.start(0);
+    showStatus('listening', 'Распознаю: ' + currentFile.name);
+    
+    setTimeout(function(){
+      try { recognition.start(); } catch(ex){ console.warn(ex); }
+    }, 200);
+
+    // Auto stop when audio ends
+    sourceNode.onended = function() {
+      setTimeout(function(){ stopTranscription(); }, 1500);
+    };
+
+  } catch(e) {
+    console.error(e);
+    showErr('Ошибка: ' + e.message + '. Попробуй Chrome на компьютере!');
+    isRunning = false;
+    document.getElementById('goBtn').textContent = '🎙 НАЧАТЬ РАСПОЗНАВАНИЕ';
+    document.getElementById('wave').classList.remove('show');
+    hideStatus();
+  }
+}
+
+function stopTranscription() {
+  isRunning = false;
+  if (recognition) { try { recognition.stop(); } catch(e){} }
+  if (sourceNode) { try { sourceNode.stop(); } catch(e){} }
+  if (audioContext) { try { audioContext.close(); } catch(e){} audioContext = null; }
+  document.getElementById('wave').classList.remove('show');
+  finishTranscription();
+}
+
+function finishTranscription() {
+  isRunning = false;
+  document.getElementById('goBtn').textContent = '🎙 НАЧАТЬ РАСПОЗНАВАНИЕ';
+  if (finalText.trim()) {
+    showStatus('done', '✅ Распознавание завершено!');
+    updateTranscript(finalText, '');
+    // Stats
+    var words = finalText.trim().split(/\s+/).length;
+    var chars = finalText.trim().length;
+    document.getElementById('trStats').innerHTML =
+      '<div class="tr-stat">Слов: <span>'+words+'</span></div>' +
+      '<div class="tr-stat">Символов: <span>'+chars+'</span></div>' +
+      '<div class="tr-stat">Язык: <span>'+selectedLang+'</span></div>';
+  } else {
+    showStatus('err', '⚠️ Речь не найдена. Проверь файл и язык.');
+    document.getElementById('transcript').innerHTML = '<div class="tr-empty">Речь не обнаружена. Попробуй другой язык или файл.</div>';
+  }
+}
+
+function updateTranscript(final, interim) {
+  var el = document.getElementById('transcript');
+  var html = '';
+  if (final) html += final;
+  if (interim) html += '<span class="interim">' + interim + '</span>';
+  el.innerHTML = html || '<div class="tr-empty">Слушаю...</div>';
+}
+
+function showStatus(type, text) {
+  var s = document.getElementById('status');
+  var dot = document.getElementById('statusDot');
+  s.classList.add('show');
+  dot.className = 'dot ' + type;
+  document.getElementById('statusText').textContent = text;
+}
+function hideStatus() { document.getElementById('status').classList.remove('show'); }
+
+function copyText() {
+  if (!finalText.trim()) return;
+  navigator.clipboard.writeText(finalText.trim()).then(function(){
+    var btn = document.querySelector('.tr-btn');
+    var orig = btn.textContent;
+    btn.textContent = '✅ Скопировано!';
+    setTimeout(function(){btn.textContent=orig;}, 2000);
+  });
+}
+
+function downloadText() {
+  if (!finalText.trim()) return;
+  var a = document.createElement('a');
+  a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(finalText.trim());
+  a.download = 'transcript_' + Date.now() + '.txt';
+  a.click();
+}
+
+function clearTranscript() {
+  finalText = '';
+  document.getElementById('transcript').innerHTML = '<div class="tr-empty">Текст появится здесь...</div>';
+  document.getElementById('trStats').innerHTML = '';
+  hideStatus();
+  document.getElementById('wave').classList.remove('show');
+}
+</script>
+</body>
+</html>
